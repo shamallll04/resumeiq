@@ -226,8 +226,17 @@ app.post('/api/public/jobs/:id/apply', applyRateLimit, upload.single('cv'), asyn
   const file = req.file;
   if (file) {
     if (file.mimetype === 'application/pdf') {
-      try { const p = await pdfParse(file.buffer); cvText = p.text; }
-      catch { return res.status(400).json({ error: 'Could not parse PDF' }); }
+      try {
+  const p = await pdfParse(file.buffer);
+  cvText = p.text;
+
+  if (!cvText || !cvText.trim()) {
+    return res.status(400).json({ error: 'PDF contains no readable text' });
+  }
+} catch (error) {
+  console.error('PDF parsing error:', error);
+  return res.status(400).json({ error: 'Could not parse PDF', details: error.message });
+}
     } else { cvText = file.buffer.toString('utf-8'); }
   } else if (req.body.cv_text) {
     cvText = req.body.cv_text;
@@ -356,15 +365,31 @@ app.post('/api/jobs/:jobId/upload', auth, upload.single('cv'), async (req, res) 
   let cvText = '';
   const file = req.file;
   if (file) {
-    if (file.mimetype === 'application/pdf') {
-      try { const p = await pdfParse(file.buffer); cvText = p.text; }
-      catch { return res.status(400).json({ error: 'Could not parse PDF' }); }
-    } else { cvText = file.buffer.toString('utf-8'); }
-  } else if (req.body.cv_text) {
-    cvText = req.body.cv_text;
+  if (file.mimetype === 'application/pdf') {
+    try {
+      const p = await pdfParse(file.buffer);
+      cvText = p.text;
+
+      if (!cvText || !cvText.trim()) {
+        return res.status(400).json({
+          error: 'PDF contains no readable text'
+        });
+      }
+    } catch (error) {
+      console.error('PDF parsing error:', error);
+      return res.status(400).json({
+        error: 'Could not parse PDF',
+        details: error.message
+      });
+    }
   } else {
-    return res.status(400).json({ error: 'No CV provided' });
+    cvText = file.buffer.toString('utf-8');
   }
+} else if (req.body.cv_text) {
+  cvText = req.body.cv_text;
+} else {
+  return res.status(400).json({ error: 'No CV provided' });
+}
 
   const name = req.body.name || 'Unknown Applicant';
   const email = req.body.email || '';
